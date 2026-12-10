@@ -57,6 +57,11 @@ export interface APIGatewayProxyEvent {
   headers: Record<string, string | undefined>;
   pathParameters: Record<string, string | undefined> | null;
   queryStringParameters: Record<string, string | undefined> | null;
+  requestContext?: {
+    identity?: {
+      cognitoAuthenticationProvider?: string | null;
+    } | null;
+  };
 }
 
 /**

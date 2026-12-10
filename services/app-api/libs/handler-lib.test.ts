@@ -4,6 +4,11 @@ import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
 import { APIGatewayProxyEvent } from "../shared/types.ts";
 import { StatusCodes } from "./response-lib.ts";
+import { getUserDetailsFromEvent } from "./authorization.ts";
+
+vi.mock("./authorization.ts", () => ({
+  getUserDetailsFromEvent: vi.fn(),
+}));
 
 const mockDynamo = mockClient(DynamoDBDocumentClient);
 const mockScan = vi.fn();
@@ -33,6 +38,19 @@ const mockEvent = {
 describe("handler-lib", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getUserDetailsFromEvent).mockImplementation(async (event) => {
+      if (event.headers["x-api-key"] !== mockEvent.headers["x-api-key"]) {
+        throw new Error("Invalid token");
+      }
+      return {
+        usernameSub: mockTokenUser.sub,
+        email: "state@example.com",
+        firstName: "",
+        lastName: "",
+        username: "state@example.com",
+        role: mockTokenUser.role,
+      };
+    });
   });
 
   it("should call the given lambda with the current user and parsed event", async () => {

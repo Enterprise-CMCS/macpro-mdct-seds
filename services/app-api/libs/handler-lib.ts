@@ -57,7 +57,7 @@ export default function handler<TParams>(
 const determineUser = async (event: APIGatewayProxyEvent) => {
   let userFromToken;
   try {
-    userFromToken = getUserDetailsFromEvent(event);
+    userFromToken = await getUserDetailsFromEvent(event);
   } catch (error) {
     logger.error("Failed to read auth token from request: %O", error);
     return undefined;

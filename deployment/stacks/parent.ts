@@ -12,7 +12,7 @@ import type { DeploymentConfigProperties } from "../deployment-config.ts";
 import { createDataComponents } from "./data.ts";
 import { createUiAuthComponents } from "./ui-auth.ts";
 import { createUiComponents } from "./ui.ts";
-import { createApiComponents } from "./api.ts";
+import { createApiGateway, createApiLambdas } from "./api.ts";
 import { deployFrontend } from "./deployFrontend.ts";
 import { isLocalAws } from "../local/util.ts";
 import { createTopicsComponents } from "./topics.ts";
@@ -61,21 +61,26 @@ export class ParentStack extends Stack {
       ...commonProps,
     });
 
-    const { apiGatewayRestApiUrl, restApiId } = createApiComponents({
-      ...commonProps,
-      tables,
-      vpc,
-      kafkaAuthorizedSubnets,
-    });
+    const { api, apiGatewayRestApiUrl, restApiId } =
+      createApiGateway(commonProps);
 
     if (isLocalAws) {
-      createUiAuthComponents({
+      const { userPoolId, userPoolClientId } = createUiAuthComponents({
         ...commonProps,
         applicationEndpointUrl: `http://localhost:${process.env.LOCAL_UI_PORT ?? "3000"}/`,
         restApiId,
         bootstrapUsersPassword: process.env.LOCAL_COGNITO_PASSWORD,
       });
 
+      createApiLambdas({
+        ...commonProps,
+        tables,
+        vpc,
+        kafkaAuthorizedSubnets,
+        api,
+        userPoolId,
+        userPoolClientId,
+      });
       return;
     }
 
@@ -88,6 +93,16 @@ export class ParentStack extends Stack {
         applicationEndpointUrl,
         restApiId,
       });
+
+    createApiLambdas({
+      ...commonProps,
+      tables,
+      vpc,
+      kafkaAuthorizedSubnets,
+      api,
+      userPoolId,
+      userPoolClientId,
+    });
 
     deployFrontend({
       ...commonProps,

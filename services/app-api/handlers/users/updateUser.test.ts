@@ -8,6 +8,17 @@ import {
 import { StatusCodes } from "../../libs/response-lib.ts";
 import { APIGatewayProxyEvent } from "../../shared/types.ts";
 
+vi.mock("../../libs/authorization.ts", () => ({
+  getUserDetailsFromEvent: vi.fn().mockResolvedValue({
+    usernameSub: "mock-sub",
+    email: "state@example.com",
+    firstName: "",
+    lastName: "",
+    username: "state@example.com",
+    role: "state",
+  }),
+}));
+
 vi.mock("../../storage/users.ts", () => ({
   scanForUserWithSub: vi.fn(),
   putUser: vi.fn(),

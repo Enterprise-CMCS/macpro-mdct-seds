@@ -1,4 +1,6 @@
-import { jwtDecode } from "jwt-decode";
+import { CognitoJwtVerifier } from "aws-jwt-verify";
+import { SimpleFetcher } from "aws-jwt-verify/https";
+import { SimpleJwksCache } from "aws-jwt-verify/jwk";
 import { APIGatewayProxyEvent, CmsUser } from "../shared/types.ts";
 import { logger } from "./debug-lib.ts";
 
@@ -11,18 +13,93 @@ export type CmsAmplifyToken = {
   identities?: { userId: string | undefined }[];
 };
 
-export function getUserDetailsFromEvent(event: APIGatewayProxyEvent): CmsUser {
+const createVerifier = (userPoolId: string, clientId: string) => {
+  const localEndpoint = process.env.COGNITO_LOCAL_ENDPOINT;
+  const fetcher = localEndpoint
+    ? {
+        async fetch() {
+          const url = new URL(
+            `/${userPoolId}/.well-known/jwks.json`,
+            localEndpoint
+          );
+          const response = await fetch(url, {
+            signal: AbortSignal.timeout(1500),
+          });
+          if (!response.ok) {
+            throw new Error(
+              `Failed to fetch local Cognito keys: ${response.status}`
+            );
+          }
+          return response.arrayBuffer();
+        },
+      }
+    : new SimpleFetcher({ defaultRequestOptions: { responseTimeout: 1500 } });
+
+  return CognitoJwtVerifier.create(
+    { userPoolId, clientId, tokenUse: "id" },
+    { jwksCache: new SimpleJwksCache({ fetcher }) }
+  );
+};
+
+export async function getUserDetailsFromEvent(
+  event: APIGatewayProxyEvent
+): Promise<CmsUser> {
   const apiKey = event?.headers?.["x-api-key"];
-  const token = jwtDecode(apiKey!) as CmsAmplifyToken;
+  if (!apiKey) throw new Error("Missing authentication token");
+
+  const userPoolId = process.env.COGNITO_USER_POOL_ID;
+  const clientId = process.env.COGNITO_USER_POOL_CLIENT_ID;
+  if (!userPoolId || !clientId) {
+    throw new Error("Missing Cognito user pool configuration");
+  }
+
+  const callerSub =
+    event.requestContext?.identity?.cognitoAuthenticationProvider?.split(
+      ":CognitoSignIn:"
+    )[1];
+  if (!process.env.COGNITO_LOCAL_ENDPOINT && !callerSub) {
+    throw new Error("Missing Cognito caller identity");
+  }
+
+  const verifier = createVerifier(userPoolId, clientId);
+  const token = await verifier.verify(apiKey);
+  if (
+    token.iss !== `https://cognito-idp.us-east-1.amazonaws.com/${userPoolId}`
+  ) {
+    throw new Error("Unexpected issuer in auth token");
+  }
+  if (
+    typeof token.sub !== "string" ||
+    !token.sub ||
+    typeof token.exp !== "number" ||
+    !Number.isFinite(token.exp)
+  ) {
+    throw new Error("Token must contain a subject and expiration");
+  }
+  if (callerSub && token.sub !== callerSub) {
+    throw new Error("Token subject does not match Cognito caller");
+  }
+
   logger.debug(`Requesting user has sub '${token.sub}'`);
-  const role = mapMembershipToRole(token["custom:ismemberof"]!);
+  const membership = token["custom:ismemberof"];
+  if (typeof membership !== "string") {
+    throw new TypeError("Token is missing the CHIP user group");
+  }
+  const role = mapMembershipToRole(membership);
+  const identities = token.identities;
+  const identity = Array.isArray(identities) ? identities[0] : undefined;
+  const userId =
+    identity && typeof identity.userId === "string"
+      ? identity.userId
+      : undefined;
+  const email = typeof token.email === "string" ? token.email : undefined;
 
   return {
-    email: token.email ?? "[email not in token]",
-    firstName: token.given_name ?? "",
-    lastName: token.family_name ?? "",
+    email: email ?? "[email not in token]",
+    firstName: typeof token.given_name === "string" ? token.given_name : "",
+    lastName: typeof token.family_name === "string" ? token.family_name : "",
     role,
-    username: token.identities?.[0]?.userId || token.email,
+    username: userId || email,
     usernameSub: token.sub,
   };
 }

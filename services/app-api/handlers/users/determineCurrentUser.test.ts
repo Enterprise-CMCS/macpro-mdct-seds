@@ -9,7 +9,14 @@ import {
 import { mockClient } from "aws-sdk-client-mock";
 import { StatusCodes } from "../../libs/response-lib.ts";
 import { APIGatewayProxyEvent } from "../../shared/types.ts";
-import { CmsAmplifyToken } from "../../libs/authorization.ts";
+import {
+  CmsAmplifyToken,
+  getUserDetailsFromEvent,
+} from "../../libs/authorization.ts";
+
+vi.mock("../../libs/authorization.ts", () => ({
+  getUserDetailsFromEvent: vi.fn(),
+}));
 
 const mockDynamo = mockClient(DynamoDBDocumentClient);
 const mockScan = vi.fn();
@@ -48,6 +55,14 @@ const mockUser = {
 describe("determineCurrentUser", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getUserDetailsFromEvent).mockResolvedValue({
+      usernameSub: "mock-sub",
+      username: "EUA0",
+      firstName: "mockGiven",
+      lastName: "mockFamily",
+      email: "mockEmail@example.com",
+      role: "state",
+    });
   });
 
   it("should fetch the requested user data from dynamo, updating lastLogin", async () => {
@@ -96,6 +111,9 @@ describe("determineCurrentUser", () => {
   });
 
   it("should return an error if sub is missing from token", async () => {
+    vi.mocked(getUserDetailsFromEvent).mockRejectedValueOnce(
+      new Error("Token must contain a subject and expiration")
+    );
     const response = await determineCurrentUser({
       ...mockEvent,
       headers: {
@@ -106,7 +124,6 @@ describe("determineCurrentUser", () => {
     expect(response).toEqual(
       expect.objectContaining({
         statusCode: StatusCodes.Unauthenticated,
-        body: expect.stringContaining("token must contain"),
       })
     );
   });
