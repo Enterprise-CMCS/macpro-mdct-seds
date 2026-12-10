@@ -7,6 +7,7 @@ import {
   GetCommand,
   GetCommandInput,
   paginateQuery,
+  paginateScan,
   PutCommand,
   PutCommandInput,
   QueryCommandInput,
@@ -56,6 +57,17 @@ export default {
     } while (ExclusiveStartKey);
 
     return { Items: items, Count: items.length };
+  },
+  /**
+   * Scan a table one page at a time, yielding each page's items as it arrives.
+   * Use this instead of `scan` when the full table may be too large to hold in memory.
+   */
+  scanPages: async function* (
+    params: Omit<ScanCommandInput, "ExclusiveStartKey">
+  ) {
+    for await (const page of paginateScan({ client }, params)) {
+      yield page.Items ?? [];
+    }
   },
   /**
    * Attempt to insert all of the given items into the given table,

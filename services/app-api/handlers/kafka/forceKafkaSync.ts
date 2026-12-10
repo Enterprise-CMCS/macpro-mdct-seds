@@ -20,24 +20,16 @@ export const main = async () => {
 
   for (const tableName of tableNames) {
     console.log(`Starting to scan table ${tableName}`);
-    let data;
 
     try {
-      data = await dynamoDb.scan({
-        TableName: tableName,
-      });
+      // Write each page back as soon as it is read, rather than loading the whole table first.
+      for await (const items of dynamoDb.scanPages({ TableName: tableName })) {
+        const updatedItems = mergeLastSynced(items, syncDateTime);
+        await dynamoDb.putMultiple(tableName, updatedItems, JSON.stringify);
+      }
     } catch (error) {
-      console.error(`Database scan failed for the table ${tableName}
+      console.error(`Sync failed for the table ${tableName}
                     Error: ${error}`);
-      throw error;
-    }
-
-    // Add lastSynced date time field
-    const updatedItems = mergeLastSynced(data.Items, syncDateTime);
-    try {
-      await dynamoDb.putMultiple(tableName, updatedItems, JSON.stringify);
-    } catch (error) {
-      console.error(`BatchWrite failed with exception ${error}`);
       throw error;
     }
   }

@@ -43,4 +43,19 @@ describe("forceKafkaSync", () => {
       lastSynced: expect.stringMatching(ISO_DATE_REGEX),
     });
   });
+
+  it("should write each page back before scanning the next", async () => {
+    mockScan
+      .mockResolvedValueOnce({ Items: [{ id: 1 }], LastEvaluatedKey: "a" })
+      .mockResolvedValueOnce({ Items: [{ id: 2 }] });
+
+    await forceKafkaSync();
+
+    // First table: two pages, so two batch writes
+    expect(mockBatchWrite).toHaveBeenCalledTimes(2);
+    const [firstScanOrder, secondScanOrder] = mockScan.mock.invocationCallOrder;
+    const [firstWriteOrder] = mockBatchWrite.mock.invocationCallOrder;
+    expect(firstScanOrder).toBeLessThan(firstWriteOrder);
+    expect(firstWriteOrder).toBeLessThan(secondScanOrder);
+  });
 });
