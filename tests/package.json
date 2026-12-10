@@ -2,7 +2,10 @@
   "name": "tests",
   "scripts": {},
   "devDependencies": {
+    "@aws-crypto/sha256-js": "^5.2.0",
     "@playwright/test": "^1.65.1",
+    "@smithy/protocol-http": "^5.0.0",
+    "@smithy/signature-v4": "^5.0.0",
     "@types/node": "^26.6.6"
   },
   "packageManager": "yarn@4.12.0"

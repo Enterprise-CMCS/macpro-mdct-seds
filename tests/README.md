@@ -36,6 +36,35 @@ Before running the tests ensure the following has been done:
 
 - Run `yarn playwright test` out of the `tests/` directory
 
+#### JWT verification test
+
+The opt-in `e2e/api/jwt.spec.ts` suite follows the HCBS JWT tests: it checks a
+valid token, an unsigned request, a different state, an unsigned JWT, a rebuilt
+JWT, and a tampered membership claim. The forms endpoint reads data but does not
+change it. Use a non-production state user and never commit credentials into source.
+
+Set `JWT_TEST_ENABLED=true` and `JWT_TEST_TOKEN` to that user's current Cognito
+ID token, and `JWT_TEST_STATE` to the state assigned to that user in SEDS. The
+user must have an existing SEDS user record with the state role, not an admin
+or business role. For a deployed environment, also set `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` to the temporary Cognito
+identity-pool credentials for the same user; optionally set `AWS_REGION` (the
+default is `us-east-1`) and set `BASE_URL` to the deployed UI URL. The test signs
+each request separately so API Gateway accepts the request signature and the
+API can reject the forged JWT.
+
+For MiniStack, set `JWT_TEST_LOCAL=true` instead of AWS credentials. Start the
+local stack first and obtain a local user's ID token. To run against an
+already-running local stack or a deployed environment, set `CI=true` so
+Playwright reuses the existing server:
+
+```sh
+CI=true yarn playwright test e2e/api/jwt.spec.ts
+```
+
+The test is skipped unless explicitly enabled. Tokens and temporary credentials
+expire, so refresh them before running the test.
+
 #### With Testing UI
 
 - Run `yarn playwright test --ui` out of the `tests/` directory

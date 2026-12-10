@@ -68,5 +68,8 @@ Open http://127.0.0.1:8080 (override with `STACKPORT_PORT`). Point StackPort at 
 - Internally, the local CDK stage is named `ministack`. That is why stack names and raw API Gateway paths include `ministack`.
 - The generated UI env points at Vite's local MiniStack API proxy:
   `/restapis/<apiId>/ministack/_user_request_`
+- API Lambdas verify local Cognito ID tokens against the MiniStack user pool's
+  JWKS endpoint. A running MiniStack with its seeded Cognito user pool is
+  required for local API authentication.
 - Use `./run reset` to stop the MiniStack container and tear down Colima.
 - Local login uses users from `services/ui-auth/libs/users.json`. The seeded password can be overridden with `LOCAL_COGNITO_PASSWORD`.
