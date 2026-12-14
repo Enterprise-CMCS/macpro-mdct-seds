@@ -3,7 +3,27 @@ import { expect, test } from "@playwright/test";
 import { HttpRequest } from "@smithy/protocol-http";
 import { SignatureV4 } from "@smithy/signature-v4";
 
+async function buildSignedHeaders(
+  url: URL,
+  jwt: string,
+  signer?: SignatureV4,
+  sign = true
+) {
+  const request = new HttpRequest({
+    protocol: url.protocol,
+    hostname: url.hostname,
+    port: url.port ? Number(url.port) : undefined,
+    method: "GET",
+    path: url.pathname,
+    headers: { host: url.host, "x-api-key": jwt },
+  });
+  return sign && signer
+    ? (await signer.sign(request)).headers
+    : request.headers;
+}
+
 test.describe("API Gateway", () => {
+  test.describe.configure({ mode: "default" });
   test.skip(
     process.env.JWT_TEST_ENABLED !== "true",
     "Set JWT_TEST_ENABLED=true and provide the test credentials"
@@ -14,29 +34,32 @@ test.describe("API Gateway", () => {
   let otherStateUrl: URL;
   let signer: SignatureV4 | undefined;
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeAll(async ({ request }) => {
     token = process.env.JWT_TEST_TOKEN ?? "";
     const state = process.env.JWT_TEST_STATE;
     if (!token || !state) {
       throw new Error("JWT_TEST_TOKEN and JWT_TEST_STATE are required");
     }
 
-    await page.goto("/");
-    const apiUrl = await page.evaluate(
-      () =>
-        (window as typeof window & { _env_: { API_URL: string } })._env_.API_URL
-    );
+    const configResponse = await request.get("/env-config.js");
+    await expect(configResponse).toBeOK();
+    const apiUrlValue = (await configResponse.text()).match(
+      /(?:^|\n)\s*(?:"API_URL"|API_URL)\s*:\s*("(?:\\.|[^"\\])*")/
+    )?.[1];
+    if (!apiUrlValue)
+      throw new Error("API_URL is missing from the application configuration");
+    const apiUrl: string = JSON.parse(apiUrlValue);
     if (!apiUrl)
       throw new Error("API_URL is missing from the application configuration");
 
     const otherState = state === "TX" ? "CO" : "TX";
     baseUrl = new URL(
       `${apiUrl.replace(/\/$/, "")}/forms/${state}/2026/1`,
-      page.url()
+      configResponse.url()
     );
     otherStateUrl = new URL(
       `${apiUrl.replace(/\/$/, "")}/forms/${otherState}/2026/1`,
-      page.url()
+      configResponse.url()
     );
 
     if (process.env.JWT_TEST_LOCAL === "true") {
@@ -62,24 +85,11 @@ test.describe("API Gateway", () => {
     }
   });
 
-  async function headers(url: URL, jwt: string, sign = true) {
-    const request = new HttpRequest({
-      protocol: url.protocol,
-      hostname: url.hostname,
-      port: url.port ? Number(url.port) : undefined,
-      method: "GET",
-      path: url.pathname,
-      headers: { host: url.host, "x-api-key": jwt },
-    });
-    return sign && signer
-      ? (await signer.sign(request)).headers
-      : request.headers;
-  }
-
   test("should accept a valid JWT", async ({ request }) => {
     const response = await request.get(baseUrl.toString(), {
-      headers: await headers(baseUrl, token),
+      headers: await buildSignedHeaders(baseUrl, token, signer),
     });
+    await expect(response).toBeOK();
     expect(response.status()).toBe(200);
   });
 
@@ -91,14 +101,14 @@ test.describe("API Gateway", () => {
       "MiniStack does not verify request signatures"
     );
     const response = await request.get(baseUrl.toString(), {
-      headers: await headers(baseUrl, token, false),
+      headers: await buildSignedHeaders(baseUrl, token, signer, false),
     });
     expect(response.status()).toBe(403);
   });
 
   test("should reject a request for the wrong state", async ({ request }) => {
     const response = await request.get(otherStateUrl.toString(), {
-      headers: await headers(otherStateUrl, token),
+      headers: await buildSignedHeaders(otherStateUrl, token, signer),
     });
     expect(response.status()).toBe(403);
   });
@@ -107,7 +117,7 @@ test.describe("API Gateway", () => {
     const payload = token.split(".")[1];
     const unsignedJwt = `${Buffer.from('{"alg":"none"}').toString("base64url")}.${payload}.`;
     const response = await request.get(baseUrl.toString(), {
-      headers: await headers(baseUrl, unsignedJwt),
+      headers: await buildSignedHeaders(baseUrl, unsignedJwt, signer),
     });
     expect(response.status()).toBe(401);
   });
@@ -127,8 +137,9 @@ test.describe("API Gateway", () => {
     ).toBe(parts[1]);
     parts[1] = rebuiltPayload;
     const response = await request.get(baseUrl.toString(), {
-      headers: await headers(baseUrl, parts.join(".")),
+      headers: await buildSignedHeaders(baseUrl, parts.join("."), signer),
     });
+    await expect(response).toBeOK();
     expect(response.status()).toBe(200);
   });
 
@@ -142,7 +153,7 @@ test.describe("API Gateway", () => {
       `${claims["custom:ismemberof"] ?? ""},CHIP_P_USER_GROUP_ADMIN`;
     parts[1] = Buffer.from(JSON.stringify(claims)).toString("base64url");
     const response = await request.get(baseUrl.toString(), {
-      headers: await headers(baseUrl, parts.join(".")),
+      headers: await buildSignedHeaders(baseUrl, parts.join("."), signer),
     });
     expect(response.status()).toBe(401);
   });
