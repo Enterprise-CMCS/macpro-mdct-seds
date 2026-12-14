@@ -44,18 +44,23 @@ describe("forceKafkaSync", () => {
     });
   });
 
-  it("should write each page back before scanning the next", async () => {
+  it("should combine items from different pages into full batches", async () => {
+    const pageOfTestItems = Array.from({ length: 20 }, () => ({ foo: "bar" }));
     mockScan
-      .mockResolvedValueOnce({ Items: [{ id: 1 }], LastEvaluatedKey: "a" })
-      .mockResolvedValueOnce({ Items: [{ id: 2 }] });
+      .mockResolvedValueOnce({
+        Items: pageOfTestItems,
+        LastEvaluatedKey: "page-1",
+      })
+      .mockResolvedValueOnce({ Items: pageOfTestItems });
 
     await forceKafkaSync();
 
-    // First table: two pages, so two batch writes
+    // 40 items arrive in the 2 pages we get, but should be written as 25 + 15 since it bumps against the MAX_BATCH_SIZE.
     expect(mockBatchWrite).toHaveBeenCalledTimes(2);
-    const [firstScanOrder, secondScanOrder] = mockScan.mock.invocationCallOrder;
-    const [firstWriteOrder] = mockBatchWrite.mock.invocationCallOrder;
-    expect(firstScanOrder).toBeLessThan(firstWriteOrder);
-    expect(firstWriteOrder).toBeLessThan(secondScanOrder);
+    const [firstBatch, secondBatch] = mockBatchWrite.mock.calls.map(
+      ([params]) => Object.values(params.RequestItems)[0]
+    );
+    expect(firstBatch).toHaveLength(25);
+    expect(secondBatch).toHaveLength(15);
   });
 });
