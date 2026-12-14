@@ -22,7 +22,7 @@ const writeBatch = async (
 
 /**
  * Reads the table one page at a time, and writes every item back
- * (with a new lastSynced) as soon as a full batch is ready.
+ * (with a new lastSynced time stamp) as soon as a full batch is ready.
  */
 const syncTable = async (tableName: string, syncDateTime: string) => {
   // Batches may combine items from multi pages.
