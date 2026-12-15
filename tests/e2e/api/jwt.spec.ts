@@ -1,93 +1,27 @@
-import { Sha256 } from "@aws-crypto/sha256-js";
 import { expect, test } from "@playwright/test";
-import { HttpRequest } from "@smithy/protocol-http";
-import { SignatureV4 } from "@smithy/signature-v4";
-
-async function buildSignedHeaders(
-  url: URL,
-  jwt: string,
-  signer?: SignatureV4,
-  sign = true
-) {
-  const request = new HttpRequest({
-    protocol: url.protocol,
-    hostname: url.hostname,
-    port: url.port ? Number(url.port) : undefined,
-    method: "GET",
-    path: url.pathname,
-    headers: { host: url.host, "x-api-key": jwt },
-  });
-  return sign && signer
-    ? (await signer.sign(request)).headers
-    : request.headers;
-}
+import { stateUserAuthPath } from "../utils/consts";
+import {
+  buildContext,
+  buildSignedHeaders,
+  type Context,
+} from "../utils/networkUtils";
 
 test.describe("API Gateway", () => {
   test.describe.configure({ mode: "default" });
-  test.skip(
-    process.env.JWT_TEST_ENABLED !== "true",
-    "Set JWT_TEST_ENABLED=true and provide the test credentials"
-  );
 
-  let token: string;
-  let baseUrl: URL;
-  let otherStateUrl: URL;
-  let signer: SignatureV4 | undefined;
+  let context: Context;
 
   test.beforeAll(async ({ request }) => {
-    token = process.env.JWT_TEST_TOKEN ?? "";
-    const state = process.env.JWT_TEST_STATE;
-    if (!token || !state) {
-      throw new Error("JWT_TEST_TOKEN and JWT_TEST_STATE are required");
-    }
-
-    const configResponse = await request.get("/env-config.js");
-    await expect(configResponse).toBeOK();
-    const apiUrlValue = (await configResponse.text()).match(
-      /(?:^|\n)\s*(?:"API_URL"|API_URL)\s*:\s*("(?:\\.|[^"\\])*")/
-    )?.[1];
-    if (!apiUrlValue)
-      throw new Error("API_URL is missing from the application configuration");
-    const apiUrl: string = JSON.parse(apiUrlValue);
-    if (!apiUrl)
-      throw new Error("API_URL is missing from the application configuration");
-
-    const otherState = state === "TX" ? "CO" : "TX";
-    baseUrl = new URL(
-      `${apiUrl.replace(/\/$/, "")}/forms/${state}/2026/1`,
-      configResponse.url()
+    context = await buildContext(
+      request,
+      process.env.BASE_URL ?? "http://localhost:3000",
+      stateUserAuthPath
     );
-    otherStateUrl = new URL(
-      `${apiUrl.replace(/\/$/, "")}/forms/${otherState}/2026/1`,
-      configResponse.url()
-    );
-
-    if (process.env.JWT_TEST_LOCAL === "true") {
-      signer = undefined;
-    } else {
-      const { AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN } =
-        process.env;
-      if (!AWS_ACCESS_KEY_ID || !AWS_SECRET_ACCESS_KEY || !AWS_SESSION_TOKEN) {
-        throw new Error(
-          "Cognito identity pool credentials, including session token, are required"
-        );
-      }
-      signer = new SignatureV4({
-        service: "execute-api",
-        region: process.env.AWS_REGION || "us-east-1",
-        credentials: {
-          accessKeyId: AWS_ACCESS_KEY_ID,
-          secretAccessKey: AWS_SECRET_ACCESS_KEY,
-          sessionToken: AWS_SESSION_TOKEN,
-        },
-        sha256: Sha256,
-      });
-    }
   });
 
   test("should accept a valid JWT", async ({ request }) => {
-    const response = await request.get(baseUrl.toString(), {
-      headers: await buildSignedHeaders(baseUrl, token, signer),
+    const response = await request.get(context.userStateFormUrl.toString(), {
+      headers: await buildSignedHeaders(context, context.userStateFormUrl),
     });
     await expect(response).toBeOK();
     expect(response.status()).toBe(200);
@@ -96,55 +30,62 @@ test.describe("API Gateway", () => {
   test("should reject an unsigned request with valid JWT", async ({
     request,
   }) => {
-    test.skip(
-      process.env.JWT_TEST_LOCAL === "true",
-      "MiniStack does not verify request signatures"
-    );
-    const response = await request.get(baseUrl.toString(), {
-      headers: await buildSignedHeaders(baseUrl, token, signer, false),
+    test.skip(context.isLocal, "MiniStack does not verify request signatures");
+    const response = await request.get(context.userStateFormUrl.toString(), {
+      headers: await buildSignedHeaders(
+        context,
+        context.userStateFormUrl,
+        context.token,
+        false
+      ),
     });
     expect(response.status()).toBe(403);
   });
 
   test("should reject a request for the wrong state", async ({ request }) => {
-    const response = await request.get(otherStateUrl.toString(), {
-      headers: await buildSignedHeaders(otherStateUrl, token, signer),
+    const response = await request.get(context.otherStateFormUrl.toString(), {
+      headers: await buildSignedHeaders(context, context.otherStateFormUrl),
     });
     expect(response.status()).toBe(403);
   });
 
   test("should reject a request with an unsigned JWT", async ({ request }) => {
-    const payload = token.split(".")[1];
+    const payload = context.token.split(".")[1];
     const unsignedJwt = `${Buffer.from('{"alg":"none"}').toString("base64url")}.${payload}.`;
-    const response = await request.get(baseUrl.toString(), {
-      headers: await buildSignedHeaders(baseUrl, unsignedJwt, signer),
+    const response = await request.get(context.userStateFormUrl.toString(), {
+      headers: await buildSignedHeaders(
+        context,
+        context.userStateFormUrl,
+        unsignedJwt
+      ),
     });
     expect(response.status()).toBe(401);
   });
 
   test("should be able to rebuild a valid JWT", async ({ request }) => {
-    const parts = token.split(".");
+    const parts = context.token.split(".");
     expect(parts).toHaveLength(3);
-    const claims = JSON.parse(
-      Buffer.from(parts[1], "base64url").toString("utf8")
-    );
-    const rebuiltPayload = Buffer.from(JSON.stringify(claims)).toString(
-      "base64url"
-    );
+    // Preserve JSON whitespace because the signature covers the exact bytes.
+    const payload = Buffer.from(parts[1], "base64url").toString("utf8");
+    const rebuiltPayload = Buffer.from(payload).toString("base64url");
     expect(
       rebuiltPayload,
       "Rebuilding the payload must preserve its signature"
     ).toBe(parts[1]);
     parts[1] = rebuiltPayload;
-    const response = await request.get(baseUrl.toString(), {
-      headers: await buildSignedHeaders(baseUrl, parts.join("."), signer),
+    const response = await request.get(context.userStateFormUrl.toString(), {
+      headers: await buildSignedHeaders(
+        context,
+        context.userStateFormUrl,
+        parts.join(".")
+      ),
     });
     await expect(response).toBeOK();
     expect(response.status()).toBe(200);
   });
 
   test("should reject a request with tampered JWT", async ({ request }) => {
-    const parts = token.split(".");
+    const parts = context.token.split(".");
     expect(parts).toHaveLength(3);
     const claims = JSON.parse(
       Buffer.from(parts[1], "base64url").toString("utf8")
@@ -152,8 +93,12 @@ test.describe("API Gateway", () => {
     claims["custom:ismemberof"] =
       `${claims["custom:ismemberof"] ?? ""},CHIP_P_USER_GROUP_ADMIN`;
     parts[1] = Buffer.from(JSON.stringify(claims)).toString("base64url");
-    const response = await request.get(baseUrl.toString(), {
-      headers: await buildSignedHeaders(baseUrl, parts.join("."), signer),
+    const response = await request.get(context.userStateFormUrl.toString(), {
+      headers: await buildSignedHeaders(
+        context,
+        context.userStateFormUrl,
+        parts.join(".")
+      ),
     });
     expect(response.status()).toBe(401);
   });
