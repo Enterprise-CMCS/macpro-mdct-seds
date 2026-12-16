@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEvent } from "../../setupTests.ts";
 import { main as updateUser } from "./updateUser.ts";
 import {
   AuthUser,
@@ -6,7 +7,6 @@ import {
   scanForUserWithSub as actualScanForUserWithSub,
 } from "../../storage/users.ts";
 import { StatusCodes } from "../../libs/response-lib.ts";
-import { APIGatewayProxyEvent } from "../../shared/types.ts";
 
 vi.mock("../../storage/users.ts", () => ({
   scanForUserWithSub: vi.fn(),
@@ -14,13 +14,6 @@ vi.mock("../../storage/users.ts", () => ({
 }));
 const scanForUserWithSub = vi.mocked(actualScanForUserWithSub);
 const putUser = vi.mocked(actualPutUser);
-
-const encodeJwt = (x: any) => `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(x))}.`;
-const mockEvent = {
-  headers: {
-    "x-api-key": encodeJwt({ "custom:ismemberof": "CHIP_D_USER_GROUP" }),
-  } as Record<string, string>,
-} as APIGatewayProxyEvent;
 
 describe("updateUser", () => {
   beforeEach(() => {
