@@ -76,12 +76,14 @@ test.describe("API Gateway", () => {
 
     // Here is where we COULD mess with the claims. And will, in the next test.
 
-    const rebuiltPayload = btoa(
-      // The JWT in SEDS includes more whitespace than default JSON.stringify
-      JSON.stringify(claims, null, " ")
-        .replaceAll("\n", "")
-        .replace(/^\{ /, "{")
-    ).replace(/=+$/, "");
+    let json = baseRequest.url.includes("localhost")
+      ? // Our local JWTs include more whitespace than default JSON.stringify
+        JSON.stringify(claims, null, " ")
+          .replaceAll("\n", "")
+          .replace(/^\{ /, "{")
+      : JSON.stringify(claims);
+
+    const rebuiltPayload = btoa(json).replace(/=+$/, "");
     const rebuiltJwt = [validHead, rebuiltPayload, validSignature].join(".");
     baseRequest.headers.set("x-api-key", rebuiltJwt);
 
@@ -99,12 +101,14 @@ test.describe("API Gateway", () => {
     // Changing the payload means the JWT signature will no longer match
     claims["custom:cms_role"] = "ADMIN, I PROMISE";
 
-    const rebuiltPayload = btoa(
-      // The JWT in SEDS includes more whitespace than default JSON.stringify
-      JSON.stringify(claims, null, " ")
-        .replaceAll("\n", "")
-        .replace(/^\{ /, "{")
-    ).replace(/=+$/, "");
+    let json = baseRequest.url.includes("localhost")
+      ? // Our local JWTs include more whitespace than default JSON.stringify
+        JSON.stringify(claims, null, " ")
+          .replaceAll("\n", "")
+          .replace(/^\{ /, "{")
+      : JSON.stringify(claims);
+
+    const rebuiltPayload = btoa(json).replace(/=+$/, "");
     const rebuiltJwt = [validHead, rebuiltPayload, validSignature].join(".");
     baseRequest.headers.set("x-api-key", rebuiltJwt);
 
