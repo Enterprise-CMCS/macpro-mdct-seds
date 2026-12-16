@@ -7,6 +7,7 @@ import {
   GetCommand,
   GetCommandInput,
   paginateQuery,
+  paginateScan,
   PutCommand,
   PutCommandInput,
   QueryCommandInput,
@@ -24,6 +25,9 @@ const awsConfig = {
 };
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient(awsConfig));
+
+/** DynamoDB only allows this many items in a single BatchWriteCommand */
+export const MAX_BATCH_SIZE = 25;
 
 export default {
   get: async (params: GetCommandInput) =>
@@ -58,6 +62,17 @@ export default {
     return { Items: items, Count: items.length };
   },
   /**
+   * Scan a table one page at a time, using a generator to yield each page's items as it arrives.
+   * Use this instead of `scan` when the full table may be too large to hold in memory.
+   */
+  scanPages: async function* (
+    params: Omit<ScanCommandInput, "ExclusiveStartKey">
+  ) {
+    for await (const page of paginateScan({ client }, params)) {
+      yield page.Items ?? [];
+    }
+  },
+  /**
    * Attempt to insert all of the given items into the given table,
    * breaking up into multiple requests as necessary.
    *
@@ -72,8 +87,6 @@ export default {
     items: T[],
     keySelector: (item: T) => string
   ) => {
-    /** DynamoDB only allows this many items in a single BatchWriteCommand */
-    const MAX_BATCH_SIZE = 25;
     for (let i = 0; i < items.length; i += MAX_BATCH_SIZE) {
       const batch = items.slice(i, i + MAX_BATCH_SIZE);
       const command = new BatchWriteCommand({
