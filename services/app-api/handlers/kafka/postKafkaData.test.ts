@@ -5,6 +5,7 @@ const { mockKafkaHandler } = vi.hoisted(() => ({ mockKafkaHandler: vi.fn() }));
 
 vi.mock("../../libs/kafka-source-lib.ts", () => ({
   default: vi.fn(
+    // @ts-ignore I don't know why TS is complaining here; the test works.
     class {
       handler = mockKafkaHandler;
     }

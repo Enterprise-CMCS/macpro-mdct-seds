@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mockEvent } from "../setupTests.ts";
 import handler from "./handler-lib.ts";
 import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
@@ -12,23 +13,10 @@ mockDynamo.on(ScanCommand).callsFake(mockScan);
 const consoleSpy = {
   error: vi.spyOn(console, "error"),
 };
-
-const mockTokenUser = {
-  sub: "mock-sub",
-  "custom:ismemberof": "CHIP_D_USER_GROUP",
-  role: "state",
-};
 const mockDbUser = {
   usernameSub: "mock-sub",
   role: "business",
 };
-
-const encodeJwt = (x: any) => `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(x))}.`;
-const mockEvent = {
-  headers: {
-    "x-api-key": encodeJwt(mockTokenUser),
-  } as Record<string, string>,
-} as APIGatewayProxyEvent;
 
 describe("handler-lib", () => {
   beforeEach(() => {
@@ -47,7 +35,7 @@ describe("handler-lib", () => {
         TableName: "local-auth-user",
         FilterExpression: "usernameSub = :usernameSub",
         ExpressionAttributeValues: {
-          ":usernameSub": "mock-sub",
+          ":usernameSub": "0000-1111-2222-3333",
         },
       },
       expect.any(Function)
@@ -61,7 +49,10 @@ describe("handler-lib", () => {
   });
 
   it("should return an appropriate error if the user token is missing", async () => {
-    const noTokenEvent = { headers: {} } as APIGatewayProxyEvent;
+    const noTokenEvent = {
+      ...mockEvent,
+      headers: {},
+    } as APIGatewayProxyEvent;
     const parser = vi.fn().mockReturnValue("mock parse result");
     const lambda = vi.fn().mockResolvedValue("mock lambda result");
 
@@ -70,12 +61,13 @@ describe("handler-lib", () => {
     expect(result.statusCode).toBe(StatusCodes.Unauthenticated);
     expect(consoleSpy.error).toHaveBeenCalledWith(
       expect.any(Date),
-      expect.stringContaining("Invalid token")
+      expect.stringContaining("Failed to read auth token")
     );
   });
 
   it("should return an appropriate error if the user token is invalid", async () => {
     const invalidTokenEvent = {
+      ...mockEvent,
       headers: { "x-api-key": "invalid" } as Record<string, string>,
     } as APIGatewayProxyEvent;
     const parser = vi.fn().mockReturnValue("mock parse result");
@@ -86,7 +78,7 @@ describe("handler-lib", () => {
     expect(result.statusCode).toBe(StatusCodes.Unauthenticated);
     expect(consoleSpy.error).toHaveBeenCalledWith(
       expect.any(Date),
-      expect.stringContaining("Invalid token")
+      expect.stringContaining("Failed to read auth token")
     );
   });
 
