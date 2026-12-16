@@ -4,8 +4,8 @@ test("authenticate as user", async ({ page }) => {
   const emailInput = page.getByRole("textbox", { name: "email" });
   const passwordInput = page.getByRole("textbox", { name: "password" });
   const loginButton = page.getByRole("button", { name: "Login", exact: true });
-  await emailInput.fill(process.env.TEST_USER_NAME!);
-  await passwordInput.fill(process.env.TEST_USER_PASSWORD!);
+  await emailInput.fill("stateuser@test.com");
+  await passwordInput.fill(process.env.LOCAL_COGNITO_PASSWORD!);
   await loginButton.click();
   const profileMenu = page.getByRole("button", { name: "My Profile" });
   await expect(profileMenu).toBeVisible();
