@@ -150,7 +150,6 @@ export function createApiLambdas(
     STAGE: stage,
     COGNITO_USER_POOL_ID: userPoolId,
     COGNITO_USER_POOL_CLIENT_ID: userPoolClientId,
-    // TODO: COGNITO_LOCAL_ENDPOINT ?
     ...Object.fromEntries(
       tables.map((table) => [`${table.node.id}Table`, table.table.tableName])
     ),
