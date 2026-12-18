@@ -53,6 +53,24 @@ describe("DynamoDB library functions", () => {
     });
   });
 
+  describe("scanPages", () => {
+    it("should yield each page of items as it is fetched", async () => {
+      // Generate 3 test pages
+      mockScan
+        .mockResolvedValueOnce({ Items: [1], LastEvaluatedKey: "a" })
+        .mockResolvedValueOnce({ Items: [2], LastEvaluatedKey: "b" })
+        .mockResolvedValueOnce({ Items: [3] });
+
+      const pages = [];
+      for await (const page of dynamodbLib.scanPages({ TableName: "foo" })) {
+        pages.push(page);
+      }
+
+      expect(pages).toEqual([[1], [2], [3]]);
+      expect(mockScan).toHaveBeenCalledTimes(3);
+    });
+  });
+
   describe("putMultiple", () => {
     it("should batch items appropriately", async () => {
       mockBatchWrite.mockResolvedValue({});

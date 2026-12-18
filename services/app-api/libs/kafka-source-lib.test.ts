@@ -10,6 +10,7 @@ const { mockConnect, mockSendBatch, mockDisconnect } = vi.hoisted(() => ({
 
 vi.mock("kafkajs", () => ({
   Kafka: vi.fn(
+    // @ts-ignore I don't know why TS is complaining here; the test works.
     class {
       producer = vi.fn().mockReturnValue({
         disconnect: mockDisconnect,

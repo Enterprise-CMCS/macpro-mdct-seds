@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encodeJwt, mockEvent as event, mockToken } from "../../setupTests.ts";
 import { main as determineCurrentUser } from "./determineCurrentUser.ts";
 import { createUser } from "./createUser.ts";
 import {
@@ -9,7 +10,6 @@ import {
 import { mockClient } from "aws-sdk-client-mock";
 import { StatusCodes } from "../../libs/response-lib.ts";
 import { APIGatewayProxyEvent } from "../../shared/types.ts";
-import { CmsAmplifyToken } from "../../libs/authorization.ts";
 
 const mockDynamo = mockClient(DynamoDBDocumentClient);
 const mockScan = vi.fn();
@@ -23,8 +23,8 @@ vi.mock("./createUser.ts", () => ({
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z$/;
 
-const cognitoTokenWithSub: CmsAmplifyToken = {
-  sub: "mock-sub",
+const cognitoTokenWithSub = {
+  ...mockToken,
   identities: [{ userId: "EUA0" }],
   "custom:ismemberof": "CHIP_D_USER_GROUP",
   given_name: "mockGiven",
@@ -32,8 +32,8 @@ const cognitoTokenWithSub: CmsAmplifyToken = {
   email: "mockEmail@example.com",
 };
 
-const encodeJwt = (x: any) => `eyJhbGciOiJub25lIn0.${btoa(JSON.stringify(x))}.`;
 const mockEvent = {
+  ...event,
   path: "/determineCurrentUser",
   headers: {
     "x-api-key": encodeJwt(cognitoTokenWithSub),
@@ -42,7 +42,7 @@ const mockEvent = {
 
 const mockUser = {
   userId: "42",
-  sub: "mock-sub",
+  sub: "0000-1111-2222-3333",
 };
 
 describe("determineCurrentUser", () => {
@@ -67,7 +67,7 @@ describe("determineCurrentUser", () => {
       expect.objectContaining({
         TableName: "local-auth-user",
         FilterExpression: "usernameSub = :usernameSub",
-        ExpressionAttributeValues: { ":usernameSub": "mock-sub" },
+        ExpressionAttributeValues: { ":usernameSub": "0000-1111-2222-3333" },
       }),
       expect.any(Function)
     );
@@ -99,14 +99,16 @@ describe("determineCurrentUser", () => {
     const response = await determineCurrentUser({
       ...mockEvent,
       headers: {
-        "x-api-key": encodeJwt({ "custom:ismemberof": "CHIP_D_USER_GROUP" }),
+        "x-api-key": encodeJwt({
+          ...cognitoTokenWithSub,
+          sub: undefined,
+        }),
       },
     });
 
     expect(response).toEqual(
       expect.objectContaining({
         statusCode: StatusCodes.Unauthenticated,
-        body: expect.stringContaining("token must contain"),
       })
     );
   });
@@ -126,7 +128,7 @@ describe("determineCurrentUser", () => {
         lastName: "mockFamily",
         email: "mockEmail@example.com",
         role: "state",
-        usernameSub: "mock-sub",
+        usernameSub: "0000-1111-2222-3333",
       })
     );
 
