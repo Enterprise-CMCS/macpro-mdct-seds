@@ -1,11 +1,20 @@
 import { defineConfig, devices } from "@playwright/test";
+<<<<<<< HEAD
 import dotenv from "dotenv";
+=======
+import dotenv from 'dotenv';
+import path from 'node:path';
+>>>>>>> 091fa66f (added various test utilities and config)
 
 /**
  * Read environment variables from file.
  * https://github.com/motdotla/dotenv
  */
+<<<<<<< HEAD
 dotenv.config({ path: "../.env" });
+=======
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+>>>>>>> 091fa66f (added various test utilities and config)
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -36,44 +45,17 @@ export default defineConfig({
     {
       name: "setup",
       use: { ...devices["Desktop Chrome"] },
+<<<<<<< HEAD
       testMatch: /.*\.setup\.ts/,
+=======
+      testMatch: "**/utils/*setup.ts"
+>>>>>>> 091fa66f (added various test utilities and config)
     },
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
+      dependencies: ["setup"],
     },
-
-    /*
-    {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
-    },
-
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
-    }, 
-    */
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: { ...devices['iPhone 12'] },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: { ...devices['Desktop Edge'], channel: 'msedge' },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: { ...devices['Desktop Chrome'], channel: 'chrome' },
-    // },
   ],
 
   /* Run your local dev server before starting the tests */

@@ -24,7 +24,8 @@
     "services/database",
     "services/topics",
     "services/ui-auth",
-    "services/ui-src"
+    "services/ui-src",
+    "tests"
   ],
   "type": "module",
   "main": "index.js",
