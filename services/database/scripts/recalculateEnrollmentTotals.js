@@ -19,6 +19,11 @@ const {
  * Ultimately we removed that button. This script is all that's left,
  * for reference and "just in case" we ever want to run it manually.
  * We have no plans to do so.
+ *
+ * Note: This script is very inefficient.
+ * It sends thousands of separate GetCommands to the form-answers table.
+ * We could optimize this, but given the "approximately never" frequency
+ * with which we run the script, optimization would not be worthwhile.
  */
 
 /*
